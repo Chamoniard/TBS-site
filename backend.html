@@ -12708,50 +12708,23 @@
             display: none !important;
         }
 
-        #guest-editor .guests-list-table tbody td.guests-paid-cell {
+        #guest-editor .guests-list-table thead th.guests-paid-col:not(:first-child):not(.roster-fill-col):not(.guests-roster-priority-col),
+        #guest-editor .guests-list-table tbody td.guests-roster-tag-cell.guests-paid-cell {
+            width: auto;
+            max-width: none;
             overflow: visible;
+        }
+
+        #guest-editor .guests-list-table tbody td.guests-paid-cell {
             position: relative;
             z-index: 1;
         }
 
-        #guest-editor .guests-paid-overdue-60 {
-            position: absolute;
-            top: 50%;
-            right: 0;
-            z-index: 2;
-            transform: translate(50%, calc(-50% - 0.5rem));
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            flex: 0 0 auto;
-            width: 2.85rem;
-            min-width: 2.85rem;
-            max-width: 2.85rem;
-            height: 1.45rem;
-            min-height: 1.45rem;
-            max-height: 1.45rem;
-            padding: 0;
-            overflow: hidden;
-            border-radius: 999px;
-            background: #000000;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.28), 0 3px 8px rgba(15, 23, 42, 0.22);
-            box-sizing: border-box;
-            font-family: 'Inter', sans-serif;
-            font-size: 0.75rem;
-            font-weight: 800;
-            line-height: 1;
-            letter-spacing: 0;
-            color: #ffffff;
-            white-space: nowrap;
-            pointer-events: none;
-        }
-
-        #guest-editor .guests-paid-overdue-60--skull {
-            width: 1.45rem;
-            min-width: 1.45rem;
-            max-width: 1.45rem;
-            border-radius: 50%;
-            font-size: 1.25rem;
+        #guest-editor .guests-list-table .guests-paid-badge-btn {
+            width: auto;
+            max-width: none;
+            overflow: visible;
+            text-overflow: clip;
         }
 
         .guests-filter-popup[hidden] {
@@ -34270,7 +34243,7 @@
             var storedGuest = findGuestInMemory(docId);
             if (storedGuest && guestKeepPaidToBeCancelled(storedGuest)) paidVal = 'To be cancelled';
             var raw = String(paidVal != null ? paidVal : '').trim();
-            var displayText = raw || '—';
+            var displayText = guestRosterPaidPillLabel(storedGuest, raw);
             var mod = guestPaidBadgeModifierClass(paidVal);
             var opts = [];
             for (var pi = 0; pi < GUEST_PAID_MENU_VALUES.length; pi++) {
@@ -34293,11 +34266,6 @@
                 '" aria-haspopup="menu" aria-expanded="false" title="Paid: first click selects row, second opens values">' +
                 escapeHtml(displayText) +
                 '</button>' +
-                (guestPaidValueIsFinalNotice(paidVal)
-                    ? '<span class="guests-paid-overdue-60 guests-paid-overdue-60--skull" title="Final notice">☠︎︎</span>'
-                    : guestShowsPaidOverdue60Badge(findGuestInMemory(docId))
-                    ? '<span class="guests-paid-overdue-60" title="Payment overdue by 60 days">60d</span>'
-                    : '') +
                 '<ul class="guests-paid-dropdown" hidden role="menu">' +
                 opts.join('') +
                 '</ul></div></td>'
@@ -36213,12 +36181,32 @@
         }
 
         function guestOverdueDayCount(g) {
-            var due = guestLinkedInvoiceDueUnix(g);
+            var due = 0;
+            var mapped = Number(guestOverdueDueUnixByGuestId[String(g && g.id || '')]);
+            if (isFinite(mapped) && mapped > 0) due = mapped;
+            else due = guestLinkedInvoiceDueUnix(g);
             if (!due) return null;
             var days = Math.floor((Date.now() / 1000 - due) / 86400);
             if (!isFinite(days)) return null;
             if (days < 0) days = 0;
             return days;
+        }
+
+        function guestPaidShowsOverdueDayBadge(paidVal) {
+            return (
+                guestPaidValueIsOverdue(paidVal) ||
+                guestPaidValueIsFirstReminder(paidVal) ||
+                guestPaidValueIsFinalNotice(paidVal)
+            );
+        }
+
+        function guestRosterPaidPillLabel(g, paidVal) {
+            var raw = String(paidVal != null ? paidVal : '').trim();
+            if (!raw) return '—';
+            if (!guestShowsPaidOverdue60Badge(g)) return raw;
+            var days = guestOverdueDayCount(g);
+            if (days == null) return raw;
+            return raw + ' (' + days + ')';
         }
 
         /** Open Stripe invoices past due, keyed by guest. The earliest due date wins. */
@@ -36262,13 +36250,12 @@
             if (guestPaidFieldIsRollover(g.paid)) return false;
             if (guestPaidIsCancelledPill(g.paid)) return false;
             if (guestKeepPaidToBeCancelled(g)) return false;
-            var due = 0;
-            var mapped = Number(guestOverdueDueUnixByGuestId[String(g.id || '')]);
-            if (isFinite(mapped) && mapped > 0) due = mapped;
-            else if (!guestOverdueInvoiceListReady) due = guestLinkedInvoiceDueUnix(g);
-            if (!due) return false;
-            var days = Math.floor((Date.now() / 1000 - due) / 86400);
-            return isFinite(days) && days >= 60;
+            if (!guestPaidShowsOverdueDayBadge(g.paid)) return false;
+            if (guestOverdueDayCount(g) == null) {
+                ensureGuestInvoiceDueDate(g);
+                return false;
+            }
+            return true;
         }
 
         function refreshGuestOverdue60Badges() {
@@ -36305,6 +36292,7 @@
                 if (guestInvoiceDueById[invoiceId] === n) return;
                 guestInvoiceDueById[invoiceId] = n;
                 syncGuestWorkflowPaymentReceivedButton();
+                renderGuestsRoster();
             }
             var db = null;
             try {
@@ -39570,7 +39558,7 @@
                 '<th scope="col">Read</th>' +
                 '<th scope="col">Invited</th>' +
                 '<th scope="col">Invoiced</th>' +
-                '<th scope="col">Paid</th>' +
+                '<th scope="col" class="guests-paid-col">Paid</th>' +
                 '<th scope="col">Briefed</th>' +
                 '<th scope="col" class="content-roster-published-col">Attended</th>' +
                 '<th scope="col">CME sent</th>' +

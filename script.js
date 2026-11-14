@@ -3242,8 +3242,8 @@ const HOME_REGISTRATION_OUTER_HTML = `
                                         </svg>
                                         <span class="visually-hidden">Application sent successfully</span>
                                     </div>
-                                    <button type="submit" class="registration-submit-btn nav-register-pill" disabled aria-disabled="true">Apply</button>
-                                    <p class="registration-smallprint">Submitting this form registers your interest in attending TBS. We'll be in touch shortly.</p>
+                                    <button type="submit" class="registration-submit-btn nav-register-pill" disabled aria-disabled="true">Apply for TBS27</button>
+                                    <p class="registration-smallprint"></p>
                                 </div>
                             </form>
                     </div>
@@ -3364,12 +3364,33 @@ function collectRegistrationFormPayload(form) {
     };
 }
 
+function registrationApplyButtonLabel(eventName) {
+    const event = String(eventName || currentHomeSiteEvent() || HOME_SITE_EVENT_DEFAULT).trim();
+    return 'Apply for ' + event;
+}
+
+function applyRegistrationApplyButtonLabel(root) {
+    if (!root) return;
+    const forms =
+        root.matches && root.matches('form.registration-form')
+            ? [root]
+            : Array.from(root.querySelectorAll('.registration-form'));
+    forms.forEach(function (form) {
+        if (form.dataset.registrationSubmitted === '1') return;
+        const btn = form.querySelector('.registration-submit-btn');
+        if (!btn) return;
+        const named = String(form.dataset.registrationEvent || '').trim();
+        btn.textContent = registrationApplyButtonLabel(named);
+    });
+}
+
 function setupRegistrationFormValidation(root) {
     if (!root) return;
     const form = root.querySelector('.registration-form');
     if (!form) return;
     const submitBtn = form.querySelector('.registration-submit-btn');
     const statusEl = form.querySelector('.registration-smallprint');
+    applyRegistrationApplyButtonLabel(form);
     const emailInput = form.querySelector('#reg-email');
     const confirmInput = form.querySelector('#reg-email-confirm');
     if (!submitBtn) return;
@@ -6679,6 +6700,7 @@ function renderHomeWebsiteSnippetPreview(payload) {
     }
     if (kind === 'registration' || kind === 'waiting') {
         root.innerHTML = HOME_REGISTRATION_OUTER_HTML;
+        applyRegistrationApplyButtonLabel(root);
         if (kind === 'registration') {
             const manifesto = root.querySelector('p.registration-manifesto');
             if (manifesto) manifesto.innerHTML = html;

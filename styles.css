@@ -650,6 +650,19 @@ body.home-view .navbar:not(.navbar--mobile-bottom) {
     margin: 16px 0 0 0;
 }
 
+.registration-smallprint:empty {
+    display: none;
+    margin: 0;
+}
+
+.registration-form .registration-submit-btn {
+    width: auto;
+    min-width: max-content;
+    max-width: none;
+    padding-left: 14px;
+    padding-right: 14px;
+}
+
 /* Flyer page: same max-width/centering as nav-container (+ horizontal padding here) */
 .eventwrapper {
     max-width: 1200px;

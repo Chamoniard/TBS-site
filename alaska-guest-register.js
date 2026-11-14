@@ -114,6 +114,8 @@
         if (!submitBtn) return;
 
         form.dataset.registrationOpen = '1';
+        const event = String(form.dataset.registrationEvent || DEFAULT_EVENT).trim();
+        submitBtn.textContent = 'Apply for ' + event;
 
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
