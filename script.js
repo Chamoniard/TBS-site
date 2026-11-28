@@ -5294,11 +5294,12 @@ function homeProgrammeSlotTimestampMillis(ts) {
     return date ? date.getTime() : 0;
 }
 
+/** Show the Firestore timestamp clock (UTC) so every viewer sees the stored time. */
 function homeFormatProgrammeSlotTimestampToHhmm(ts) {
     const date = homeProgrammeSlotTimestampToDate(ts);
     if (!date) return '0000';
-    const h = date.getHours();
-    const m = date.getMinutes();
+    const h = date.getUTCHours();
+    const m = date.getUTCMinutes();
     return String(h).padStart(2, '0') + String(m).padStart(2, '0');
 }
 
