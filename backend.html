@@ -21790,7 +21790,6 @@
             return tbsProgrammeSessionDocRef(db, isoDate, sessionId).collection('slots');
         }
 
-        /** Build a Firestore timestamp from the programme date plus the clock digits, stored as UTC. */
         function programmeDayTimestamp(isoDate, hours, minutes) {
             var parts = String(isoDate || '').trim().split('-');
             if (parts.length < 3) return firebase.firestore.Timestamp.now();
@@ -21800,7 +21799,7 @@
             if (isNaN(y) || isNaN(mo) || isNaN(d)) return firebase.firestore.Timestamp.now();
             var h = (hours != null && !isNaN(hours)) ? hours : 9;
             var mi = (minutes != null && !isNaN(minutes)) ? minutes : 0;
-            return firebase.firestore.Timestamp.fromDate(new Date(Date.UTC(y, mo, d, h, mi, 0, 0)));
+            return firebase.firestore.Timestamp.fromDate(new Date(y, mo, d, h, mi, 0, 0));
         }
 
         var PROGRAMME_SLOT_DEFAULT_DURATION_MS = 30 * 60 * 1000;
@@ -21835,8 +21834,8 @@
                 end = dayEnd;
             }
             return {
-                starttime: programmeDayTimestamp(dateStr, start.getUTCHours(), start.getUTCMinutes()),
-                endtime: programmeDayTimestamp(dateStr, end.getUTCHours(), end.getUTCMinutes())
+                starttime: programmeDayTimestamp(dateStr, start.getHours(), start.getMinutes()),
+                endtime: programmeDayTimestamp(dateStr, end.getHours(), end.getMinutes())
             };
         }
 
@@ -21872,8 +21871,8 @@
         function formatProgrammeSlotTimestampToHhmm(ts) {
             var date = programmeSlotTimestampToDate(ts);
             if (!date) return '0000';
-            var h = date.getUTCHours();
-            var m = date.getUTCMinutes();
+            var h = date.getHours();
+            var m = date.getMinutes();
             return String(h).padStart(2, '0') + String(m).padStart(2, '0');
         }
 
@@ -21912,12 +21911,12 @@
             } else {
                 var base = programmeSlotTimestampToDate(existingTs);
                 if (!base) return null;
-                y = base.getUTCFullYear();
-                mo = base.getUTCMonth();
-                d = base.getUTCDate();
+                y = base.getFullYear();
+                mo = base.getMonth();
+                d = base.getDate();
             }
             if (isNaN(y) || isNaN(mo) || isNaN(d)) return null;
-            return firebase.firestore.Timestamp.fromDate(new Date(Date.UTC(y, mo, d, parsed.hours, parsed.minutes, 0, 0)));
+            return firebase.firestore.Timestamp.fromDate(new Date(y, mo, d, parsed.hours, parsed.minutes, 0, 0));
         }
 
         function normalizeProgrammeSlotName(value) {
