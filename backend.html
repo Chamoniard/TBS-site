@@ -34297,20 +34297,31 @@
             var prev = rec.paid;
             var prevPaidDate = rec.paidDate;
             var prevLog = Array.isArray(rec.log) ? rec.log.slice() : [];
-            var becomingPaid =
-                String(value).trim().toLowerCase() === 'yes' &&
-                String(prev != null ? prev : '').trim().toLowerCase() !== 'yes';
-            var becomingRollover =
-                String(value).trim().toLowerCase() === 'rollover' &&
-                String(prev != null ? prev : '').trim().toLowerCase() !== 'rollover';
+            var lowValue = String(value).trim().toLowerCase();
+            var lowPrev = String(prev != null ? prev : '').trim().toLowerCase();
+            var becomingPaid = lowValue === 'yes' && lowPrev !== 'yes';
+            var becomingRollover = lowValue === 'rollover' && lowPrev !== 'rollover';
+            var becomingFirst =
+                (lowValue === 'first notice' || lowValue === 'first reminder') &&
+                lowPrev !== 'first notice' &&
+                lowPrev !== 'first reminder';
+            var becomingFinal = lowValue === 'final notice' && lowPrev !== 'final notice';
+            var becomingCancellation =
+                lowValue === 'to be cancelled' && lowPrev !== 'to be cancelled';
             var paidDate = becomingPaid ? guestPaidDateYyyyMmDd() : '';
             var logLine = becomingPaid
                 ? guestLogPaymentReceivedLine(paidDate)
                 : becomingRollover
                   ? guestLogYyMmDdPrefix() + ': Rollover from a previous event. Already paid; no Stripe invoice.'
-                  : '';
+                  : becomingFirst
+                    ? guestLogGentleReminderEmailedLine()
+                    : becomingFinal
+                      ? guestLogFinalReminderEmailedLine()
+                      : becomingCancellation
+                        ? guestLogCancellationNoticeLine()
+                        : '';
             var patch = { Paid: value };
-            if (becomingPaid || becomingRollover) {
+            if (logLine) {
                 var dbPre = getFirestore();
                 var itemRefPre = dbPre.collection('tbs').doc('Guests').collection(id).doc('item');
                 try {
