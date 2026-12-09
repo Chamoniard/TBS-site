@@ -42,6 +42,17 @@ const gmailSpeakerSendRefreshTokenParam = defineSecret(
   "GMAIL_SPEAKER_SEND_REFRESH_TOKEN",
 );
 const gmailSpeakerSendFromParam = defineSecret("GMAIL_SPEAKER_SEND_FROM");
+const gmailUpdatesSendClientIdParam = defineSecret(
+  "GMAIL_UPDATES_SEND_CLIENT_ID",
+);
+const gmailUpdatesSendClientSecretParam = defineSecret(
+  "GMAIL_UPDATES_SEND_CLIENT_SECRET",
+);
+const gmailUpdatesSendRefreshTokenParam = defineSecret(
+  "GMAIL_UPDATES_SEND_REFRESH_TOKEN",
+);
+const gmailUpdatesSendFromParam = defineSecret("GMAIL_UPDATES_SEND_FROM");
+const EMAILER_FROM_ADDRESS = "updates@tbs-zermatt.org";
 const stripeInvoiceTemplateId = "inrtem_1U0L26J1nXZVJIUSnNARAePJ";
 const stripeInvoicePriceId = "price_1TnIigJ1nXZVJIUS4KTefGCf";
 
@@ -916,32 +927,34 @@ function logLinesFromField(
 }
 
 /**
- * Guest Log or Speaker log, when that contact already has one.
+ * Guest Log or Speaker log field to append after one bulk e-mail.
+ * Creates the usual field when the contact has no log yet.
+ * Keeps a legacy lowercase `log` field when that is the only one stored.
  * @param {string} kind guest or speaker.
  * @param {Record<string, unknown>} data Person item data.
- * @return {string} Field name, or empty when there is no log.
+ * @return {string} Firestore field name.
  */
 function bulkEmailLogFieldName(
   kind: string,
   data: Record<string, unknown>,
 ): string {
-  if (kind === "speaker") {
-    return Object.prototype.hasOwnProperty.call(data, "Speaker log") ?
-      "Speaker log" :
-      "";
+  if (kind === "speaker") return "Speaker log";
+  if (
+    Object.prototype.hasOwnProperty.call(data, "log") &&
+    !Object.prototype.hasOwnProperty.call(data, "Log")
+  ) {
+    return "log";
   }
-  if (Object.prototype.hasOwnProperty.call(data, "Log")) return "Log";
-  if (Object.prototype.hasOwnProperty.call(data, "log")) return "log";
-  return "";
+  return "Log";
 }
 
 /**
- * Brief log line after one bulk e-mail.
- * @param {string} field Pre-set field name.
- * @return {string} e.g. `261024: Bulk e-mail MTACC2027 sent.`
+ * Guest or speaker log line after one e-mailer send.
+ * @param {string} field Pre-set field name, the e-mail's name.
+ * @return {string} e.g. `261209: Sent "MTACC2027"`
  */
 function bulkEmailSentLogLine(field: string): string {
-  return guestLogPrefixYyMmDd() + ": Bulk e-mail " + field + " sent.";
+  return guestLogPrefixYyMmDd() + ": Sent \"" + field + "\"";
 }
 
 /**
@@ -1019,6 +1032,65 @@ async function refreshGmailSpeakerSendAccessToken(): Promise<string> {
     throw new Error("Speaker Gmail token refresh returned no access_token.");
   }
   return accessToken;
+}
+
+/**
+ * Refresh Gmail access token for the E-mailer mailbox (updates@…).
+ * Uses GMAIL_UPDATES_SEND_* secrets only. The registration mailbox
+ * (GMAIL_SEND_*) is never read.
+ * @return {Promise<string>} Access token.
+ */
+async function refreshGmailUpdatesSendAccessToken(): Promise<string> {
+  const clientId = String(gmailUpdatesSendClientIdParam.value() || "").trim();
+  const clientSecret = String(
+    gmailUpdatesSendClientSecretParam.value() || "",
+  ).trim();
+  const refreshToken = String(
+    gmailUpdatesSendRefreshTokenParam.value() || "",
+  ).trim();
+  if (!clientId || !clientSecret || !refreshToken) {
+    throw new Error("Missing updates Gmail send OAuth secrets.");
+  }
+  const body = new URLSearchParams({
+    client_id: clientId,
+    client_secret: clientSecret,
+    refresh_token: refreshToken,
+    grant_type: "refresh_token",
+  });
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: {"Content-Type": "application/x-www-form-urlencoded"},
+    body: body.toString(),
+  });
+  const json = await res.json() as Record<string, unknown>;
+  if (!res.ok) {
+    const errMsg = String(
+      json.error_description || json.error || res.statusText,
+    );
+    throw new Error("Updates Gmail token refresh failed: " + errMsg);
+  }
+  const accessToken = String(json.access_token || "").trim();
+  if (!accessToken) {
+    throw new Error("Updates Gmail token refresh returned no access_token.");
+  }
+  return accessToken;
+}
+
+/**
+ * E-mailer may send only as updates@tbs-zermatt.org.
+ * @param {string} fromAddress Candidate From address.
+ * @return {void}
+ */
+function assertEmailerFromAddress(fromAddress: string): void {
+  const from = String(fromAddress || "").trim().toLowerCase();
+  if (from === "registration@tbs-zermatt.org") {
+    throw new Error(
+      "E-mailer must not send as registration@tbs-zermatt.org.",
+    );
+  }
+  if (from !== EMAILER_FROM_ADDRESS) {
+    throw new Error("E-mailer must send as updates@tbs-zermatt.org.");
+  }
 }
 
 /**
@@ -4111,17 +4183,18 @@ export const listTbsContactsCollectionIdsHttp = onRequest({
 });
 
 /**
- * Send one bulk e-mail from registration@tbs-zermatt.org.
+ * Send one bulk e-mail as updates@tbs-zermatt.org.
+ * Uses GMAIL_UPDATES_SEND_* only. Never the registration mailbox.
  * The pre-set must be Type e-mail and Where bulk_e-mails under the
  * current event location. The recipient is one guest or speaker item.
  * Expects JSON: { field, kind: "guest"|"speaker", id }.
  */
 export const sendBulkEmailHttp = onRequest({
   secrets: [
-    gmailSendClientIdParam,
-    gmailSendClientSecretParam,
-    gmailSendRefreshTokenParam,
-    gmailSendFromParam,
+    gmailUpdatesSendClientIdParam,
+    gmailUpdatesSendClientSecretParam,
+    gmailUpdatesSendRefreshTokenParam,
+    gmailUpdatesSendFromParam,
   ],
   invoker: "public",
   cors: true,
@@ -4151,7 +4224,18 @@ export const sendBulkEmailHttp = onRequest({
     return;
   }
 
-  const fromAddress = "registration@tbs-zermatt.org";
+  const configuredFrom = String(gmailUpdatesSendFromParam.value() || "").trim();
+  try {
+    assertEmailerFromAddress(configuredFrom);
+  } catch (fromErr) {
+    res.status(500).json({
+      error: fromErr instanceof Error ?
+        fromErr.message :
+        "E-mailer must send as updates@tbs-zermatt.org.",
+    });
+    return;
+  }
+  const fromAddress = EMAILER_FROM_ADDRESS;
   const db = getFirestore();
 
   try {
@@ -4259,7 +4343,7 @@ export const sendBulkEmailHttp = onRequest({
       return;
     }
     const html = fillObservedEmailTokens(htmlTemplate, tokens);
-    const accessToken = await refreshGmailSendAccessToken();
+    const accessToken = await refreshGmailUpdatesSendAccessToken();
     await sendGmailHtmlMessage(accessToken, {
       from: fromAddress,
       to: email,
@@ -4267,33 +4351,24 @@ export const sendBulkEmailHttp = onRequest({
       html,
     });
 
-    let logLine = "";
-    const logField = bulkEmailLogFieldName(kind, person);
-    if (logField && logLinesFromField(person, logField).length) {
-      logLine = bulkEmailSentLogLine(field);
-      try {
-        let kept = false;
-        await db.runTransaction(async (tx) => {
-          kept = false;
-          const fresh = await tx.get(itemRef);
-          const freshData = (fresh.data() || {}) as Record<string, unknown>;
-          const lines = logLinesFromField(freshData, logField);
-          if (!lines.length) return;
-          kept = true;
-          if (lines.includes(logLine)) return;
-          lines.push(logLine);
-          tx.set(itemRef, {[logField]: lines}, {merge: true});
-        });
-        if (!kept) logLine = "";
-      } catch (logErr) {
-        logLine = "";
-        logger.error("sendBulkEmailHttp log update failed", {
-          field,
-          kind,
-          id,
-          logErr,
-        });
-      }
+    let logLine = bulkEmailSentLogLine(field);
+    try {
+      await db.runTransaction(async (tx) => {
+        const fresh = await tx.get(itemRef);
+        const freshData = (fresh.data() || {}) as Record<string, unknown>;
+        const logField = bulkEmailLogFieldName(kind, freshData);
+        const lines = logLinesFromField(freshData, logField);
+        lines.push(logLine);
+        tx.set(itemRef, {[logField]: lines}, {merge: true});
+      });
+    } catch (logErr) {
+      logLine = "";
+      logger.error("sendBulkEmailHttp log update failed", {
+        field,
+        kind,
+        id,
+        logErr,
+      });
     }
 
     logger.info("sendBulkEmailHttp ok", {

@@ -5294,12 +5294,32 @@ function homeProgrammeSlotTimestampMillis(ts) {
     return date ? date.getTime() : 0;
 }
 
+/** Programme labels stay on the Zermatt clock, whatever timezone the phone is in. */
+const HOME_PROGRAMME_SLOT_TIME_ZONE = 'Europe/Zurich';
+
+function homeProgrammeZonedHourMinute(date) {
+    const dtf = new Intl.DateTimeFormat('en-GB', {
+        timeZone: HOME_PROGRAMME_SLOT_TIME_ZONE,
+        hourCycle: 'h23',
+        hour: '2-digit',
+        minute: '2-digit'
+    });
+    const map = { hour: '0', minute: '0' };
+    dtf.formatToParts(date).forEach(function (part) {
+        if (part.type === 'hour' || part.type === 'minute') map[part.type] = part.value;
+    });
+    if (map.hour === '24') map.hour = '00';
+    return {
+        hour: parseInt(map.hour, 10) || 0,
+        minute: parseInt(map.minute, 10) || 0
+    };
+}
+
 function homeFormatProgrammeSlotTimestampToHhmm(ts) {
     const date = homeProgrammeSlotTimestampToDate(ts);
     if (!date) return '0000';
-    const h = date.getHours();
-    const m = date.getMinutes();
-    return String(h).padStart(2, '0') + String(m).padStart(2, '0');
+    const parts = homeProgrammeZonedHourMinute(date);
+    return String(parts.hour).padStart(2, '0') + String(parts.minute).padStart(2, '0');
 }
 
 function homeParseProgrammeSessionOrderFromData(data) {

@@ -14108,8 +14108,10 @@
         #texteditor-code.texteditor-code-area,
         .texteditor-code-area {
             width: 100%;
-            flex: 1 1 auto;
+            flex: 1 1 0;
+            height: 0;
             min-height: 0;
+            max-height: 100%;
             padding: 16px;
             font-family: ui-monospace, Menlo, Monaco, Consolas, 'Courier New', monospace;
             font-size: 12px;
@@ -14120,8 +14122,36 @@
             border-top-right-radius: 0;
             box-sizing: border-box;
             resize: none;
+            overflow: auto;
+            overscroll-behavior: contain;
+            scrollbar-width: thin;
+            scrollbar-color: #94a3b8 #1e293b;
             background: #0f172a;
             color: #e2e8f0;
+        }
+
+        /* styles.css hides every scrollbar on wide screens; the source editor needs both axes. */
+        #texteditor #texteditor-code::-webkit-scrollbar {
+            display: block;
+            width: 10px;
+            height: 10px;
+        }
+
+        #texteditor #texteditor-code::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+
+        #texteditor #texteditor-code::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 5px;
+        }
+
+        #texteditor #texteditor-code::-webkit-scrollbar-thumb:hover {
+            background: #cbd5e1;
+        }
+
+        #texteditor #texteditor-code::-webkit-scrollbar-corner {
+            background: #1e293b;
         }
 
         #texteditor-code.texteditor-code-area:focus,
@@ -21790,6 +21820,51 @@
             return tbsProgrammeSessionDocRef(db, isoDate, sessionId).collection('slots');
         }
 
+        /** Programme hours stay on the Zermatt clock when shown and when saved. */
+        var PROGRAMME_SLOT_TIME_ZONE = 'Europe/Zurich';
+
+        function programmeZonedParts(date) {
+            var dtf = new Intl.DateTimeFormat('en-GB', {
+                timeZone: PROGRAMME_SLOT_TIME_ZONE,
+                hourCycle: 'h23',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+            var map = { year: '0', month: '1', day: '1', hour: '0', minute: '0', second: '0' };
+            var parts = dtf.formatToParts(date);
+            for (var i = 0; i < parts.length; i++) {
+                if (parts[i].type !== 'literal') map[parts[i].type] = parts[i].value;
+            }
+            if (map.hour === '24') map.hour = '00';
+            return {
+                year: parseInt(map.year, 10),
+                month: parseInt(map.month, 10),
+                day: parseInt(map.day, 10),
+                hour: parseInt(map.hour, 10) || 0,
+                minute: parseInt(map.minute, 10) || 0,
+                second: parseInt(map.second, 10) || 0
+            };
+        }
+
+        function programmeZonedOffsetMs(date) {
+            var p = programmeZonedParts(date);
+            return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - date.getTime();
+        }
+
+        function programmeDateFromZonedWallTime(year, monthIndex, day, hours, minutes) {
+            var utcGuess = Date.UTC(year, monthIndex, day, hours, minutes, 0);
+            var date = new Date(utcGuess);
+            var offset = programmeZonedOffsetMs(date);
+            date = new Date(utcGuess - offset);
+            var offset2 = programmeZonedOffsetMs(date);
+            if (offset2 !== offset) date = new Date(utcGuess - offset2);
+            return date;
+        }
+
         function programmeDayTimestamp(isoDate, hours, minutes) {
             var parts = String(isoDate || '').trim().split('-');
             if (parts.length < 3) return firebase.firestore.Timestamp.now();
@@ -21799,7 +21874,7 @@
             if (isNaN(y) || isNaN(mo) || isNaN(d)) return firebase.firestore.Timestamp.now();
             var h = (hours != null && !isNaN(hours)) ? hours : 9;
             var mi = (minutes != null && !isNaN(minutes)) ? minutes : 0;
-            return firebase.firestore.Timestamp.fromDate(new Date(y, mo, d, h, mi, 0, 0));
+            return firebase.firestore.Timestamp.fromDate(programmeDateFromZonedWallTime(y, mo, d, h, mi));
         }
 
         var PROGRAMME_SLOT_DEFAULT_DURATION_MS = 30 * 60 * 1000;
@@ -21833,9 +21908,11 @@
             if (dayEnd && end.getTime() > dayEnd.getTime()) {
                 end = dayEnd;
             }
+            var startParts = programmeZonedParts(start);
+            var endParts = programmeZonedParts(end);
             return {
-                starttime: programmeDayTimestamp(dateStr, start.getHours(), start.getMinutes()),
-                endtime: programmeDayTimestamp(dateStr, end.getHours(), end.getMinutes())
+                starttime: programmeDayTimestamp(dateStr, startParts.hour, startParts.minute),
+                endtime: programmeDayTimestamp(dateStr, endParts.hour, endParts.minute)
             };
         }
 
@@ -21871,9 +21948,8 @@
         function formatProgrammeSlotTimestampToHhmm(ts) {
             var date = programmeSlotTimestampToDate(ts);
             if (!date) return '0000';
-            var h = date.getHours();
-            var m = date.getMinutes();
-            return String(h).padStart(2, '0') + String(m).padStart(2, '0');
+            var p = programmeZonedParts(date);
+            return String(p.hour).padStart(2, '0') + String(p.minute).padStart(2, '0');
         }
 
 
@@ -21911,12 +21987,15 @@
             } else {
                 var base = programmeSlotTimestampToDate(existingTs);
                 if (!base) return null;
-                y = base.getFullYear();
-                mo = base.getMonth();
-                d = base.getDate();
+                var baseParts = programmeZonedParts(base);
+                y = baseParts.year;
+                mo = baseParts.month - 1;
+                d = baseParts.day;
             }
             if (isNaN(y) || isNaN(mo) || isNaN(d)) return null;
-            return firebase.firestore.Timestamp.fromDate(new Date(y, mo, d, parsed.hours, parsed.minutes, 0, 0));
+            return firebase.firestore.Timestamp.fromDate(
+                programmeDateFromZonedWallTime(y, mo, d, parsed.hours, parsed.minutes)
+            );
         }
 
         function normalizeProgrammeSlotName(value) {
@@ -28253,8 +28332,8 @@
                 for (var i = 0; i < roster.length; i++) {
                     var rec = roster[i];
                     if (!rec || String(rec.id || '') !== key) continue;
-                    if (!Array.isArray(rec[fieldName]) || !rec[fieldName].length) continue;
-                    if (rec[fieldName].indexOf(note) < 0) rec[fieldName].push(note);
+                    if (!Array.isArray(rec[fieldName])) rec[fieldName] = [];
+                    rec[fieldName].push(note);
                 }
             }
             if (kind === 'speaker') {
