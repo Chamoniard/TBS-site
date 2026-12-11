@@ -15332,12 +15332,10 @@
                             <button
                                 type="button"
                                 class="texteditor-day-btn texteditor-snippet-btn"
-                                id="texteditor-preset-speaker-brief-btn"
-                                disabled
-                                aria-disabled="true"
+                                data-snippet-key="tbsBackend:texteditor:preset:speaker-first-brief"
+                                id="texteditor-preset-speaker-first-brief-btn"
                                 aria-pressed="false"
-                                title="Coming soon"
-                            >Speaker brief</button>
+                            >Speaker first brief</button>
                         </div>
                     </div>
                     <div class="texteditor-programme-toolbar">
@@ -28461,6 +28459,7 @@
                 FIRESTORE_TBS_SNIPPETS_FINAL_REMINDER_FIELD,
                 FIRESTORE_TBS_SNIPPETS_SEND_TO_RESERVES_FIELD,
                 FIRESTORE_TBS_SNIPPETS_SPEAKER_INVITATION_FIELD,
+                FIRESTORE_TBS_SNIPPETS_SPEAKER_FIRST_BRIEF_FIELD,
                 FIRESTORE_TBS_SNIPPETS_REQUEST_LODGING_FIELD,
                 FIRESTORE_TBS_SNIPPETS_SCRAPBOOK_FIELD,
                 FIRESTORE_TBS_SNIPPETS_MTACC_2027_FIELD,
@@ -41468,6 +41467,7 @@
         var TBS_TEXTEDITOR_PRESET_FINAL_PAYMENT_REMINDER_LS_KEY = TBS_TEXTEDITOR_LS_PREFIX + 'preset:final-payment-reminder';
         var TBS_TEXTEDITOR_PRESET_GUEST_CANCELLATION_LS_KEY = TBS_TEXTEDITOR_LS_PREFIX + 'preset:guest-cancellation';
         var TBS_TEXTEDITOR_PRESET_FORMAL_SPEAKER_INVITATION_LS_KEY = TBS_TEXTEDITOR_LS_PREFIX + 'preset:formal-speaker-invitation';
+        var TBS_TEXTEDITOR_PRESET_SPEAKER_FIRST_BRIEF_LS_KEY = TBS_TEXTEDITOR_LS_PREFIX + 'preset:speaker-first-brief';
         var TBS_TEXTEDITOR_PRESET_REQUEST_SPEAKER_LODGING_LS_KEY = TBS_TEXTEDITOR_LS_PREFIX + 'preset:request-speaker-lodging';
         var TBS_TEXTEDITOR_PRESET_SCRAPBOOK_LS_KEY = TBS_TEXTEDITOR_LS_PREFIX + 'preset:scrapbook';
         var TBS_TEXTEDITOR_PRESET_MTACC_2027_INVITE_LS_KEY = TBS_TEXTEDITOR_LS_PREFIX + 'preset:mtacc-2027-invite';
@@ -41486,6 +41486,7 @@
         var FIRESTORE_TBS_SNIPPETS_FINAL_REMINDER_FIELD = 'final_reminder';
         var FIRESTORE_TBS_SNIPPETS_SEND_TO_RESERVES_FIELD = 'Sendtoreserves';
         var FIRESTORE_TBS_SNIPPETS_SPEAKER_INVITATION_FIELD = 'Speakerinvitation';
+        var FIRESTORE_TBS_SNIPPETS_SPEAKER_FIRST_BRIEF_FIELD = 'Speaker_first_brief';
         var FIRESTORE_TBS_SNIPPETS_REQUEST_LODGING_FIELD = 'Requestlodging';
         var FIRESTORE_TBS_SNIPPETS_SCRAPBOOK_FIELD = 'Scrapbook';
         var FIRESTORE_TBS_SNIPPETS_MTACC_2027_FIELD = 'MTACC2027';
@@ -41669,6 +41670,16 @@
                     loadOk: 'Speaker invitation loaded from Firestore (tbs/Pre-sets/Zermatt/Zermatt/Speakerinvitation/Speakerinvitation.Value) into the editor.',
                     saveOk: 'Speaker invitation saved to Firestore (tbs/Pre-sets/Zermatt/Zermatt/Speakerinvitation/Speakerinvitation.Value).',
                     saveErr: 'Failed to save Speaker invitation to Firestore.',
+                    target: 'tbs-snippets'
+                };
+            }
+            if (key === TBS_TEXTEDITOR_PRESET_SPEAKER_FIRST_BRIEF_LS_KEY) {
+                return {
+                    field: FIRESTORE_TBS_SNIPPETS_SPEAKER_FIRST_BRIEF_FIELD,
+                    metaLabel: 'Speaker workflow e-mails — Speaker first brief',
+                    loadOk: 'Speaker first brief loaded from Firestore (tbs/Pre-sets/Zermatt/Zermatt/Speaker_first_brief/Speaker_first_brief.Value) into the editor.',
+                    saveOk: 'Speaker first brief saved to Firestore (tbs/Pre-sets/Zermatt/Zermatt/Speaker_first_brief/Speaker_first_brief.Value).',
+                    saveErr: 'Failed to save Speaker first brief to Firestore.',
                     target: 'tbs-snippets'
                 };
             }
